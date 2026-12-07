@@ -1800,6 +1800,11 @@ option { background: var(--panel); }
   background: var(--led-accent);
   transition: width 0.06s linear;
 }
+/* EEG node: the quality bar reuses the mic meter; the setup form is a fold. */
+.eeg-setup { margin: 4px 0; }
+.eeg-setup summary { cursor: pointer; color: var(--dim); }
+.eeg-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.eeg-row input, .eeg-row select { flex: 1 1 auto; min-width: 0; }
 .gesture-dot {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--border2); flex-shrink: 0;

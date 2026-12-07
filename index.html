@@ -207,10 +207,36 @@
         <div class="sig-list" id="mic-signals"></div>
       </div>
 
+      <!-- Emotiv headset through the EMOTIV Launcher's Cortex API (src/eeg.js).
+           Still behind DEV until it has been played with a headset. -->
       <div class="audio-section uc-feature" data-sec="eeg">
-        <div class="audio-section-label">EEG Input <span class="uc-badge">under construction</span></div>
-        <div class="quant-notes">Electroencephalography — not yet implemented. Will register its
-          own bus signals, mappable in the patchbay exactly like the camera's.</div>
+        <div class="audio-section-label">EEG Input <span class="uc-badge">beta</span>
+          <button type="button" class="wave-btn" id="eeg-btn" aria-pressed="false"
+                  style="flex:0 0 auto;margin-left:auto;padding:2px 9px;"
+                  title="Connect to an Emotiv headset through the EMOTIV Launcher running on this computer">OFF</button>
+        </div>
+        <div class="mic-meter" title="Contact quality — aim for most of the bar"><div class="mic-meter-fill" id="eeg-quality-fill"></div></div>
+        <div class="quant-notes" id="eeg-status">Emotiv headset via the EMOTIV Launcher. Enter your Cortex app id below, then press OFF to connect.</div>
+        <details class="eeg-setup" id="eeg-setup">
+          <summary>SETUP</summary>
+          <label class="eeg-row">CLIENT ID <input type="text" id="eeg-client-id" autocomplete="off" spellcheck="false"></label>
+          <label class="eeg-row">SECRET <input type="password" id="eeg-client-secret" autocomplete="off"></label>
+          <label class="eeg-row">SIGNAL
+            <select id="eeg-mode" aria-label="EEG signal">
+              <option value="pow">Band power (no license)</option>
+              <option value="raw">Raw EEG (license)</option>
+            </select></label>
+          <label class="eeg-row">MAINS
+            <select id="eeg-mains" aria-label="Mains frequency to notch out">
+              <option value="60">60 Hz</option><option value="50">50 Hz</option>
+            </select></label>
+          <label class="eeg-row">MIN CONTACT
+            <select id="eeg-min-cq" aria-label="Lowest sensor contact quality kept">
+              <option value="2">2 / 4</option><option value="3">3 / 4</option><option value="4">4 / 4</option>
+            </select></label>
+          <div class="quant-notes">Saved on this device only. Get the id and secret from emotiv.com → My Account → Cortex Apps.</div>
+        </details>
+        <div class="sig-list" id="eeg-signals"></div>
       </div>
       <div class="audio-section uc-feature" data-sec="emg">
         <div class="audio-section-label">EMG Input <span class="uc-badge">under construction</span></div>
