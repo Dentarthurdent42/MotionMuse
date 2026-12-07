@@ -14,7 +14,10 @@ concurrency:
 
 jobs:
   ui-ux:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest became 26.04, which the installed Playwright has no
+    # Chromium build for ("Playwright does not support chromium on
+    # ubuntu26.04-x64"), so every run failed before a test started.
+    runs-on: ubuntu-24.04
     # This job takes ~2 minutes. Twice in one evening it hung in the Playwright
     # browser install and sat in_progress for over an hour, which reports as a
     # check that never resolves — indistinguishable, from the PR, from one that
