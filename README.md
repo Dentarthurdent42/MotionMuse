@@ -37,6 +37,9 @@ requires **HTTPS** or `localhost`.
 - Save and load setups, share them, and keep working offline after the app has
   loaded.
 
+An Emotiv EEG headset can be added as an input (DEV mode); see
+[docs/EEG.md](docs/EEG.md).
+
 Face and gaze tracking are optional. The first use of tracking downloads the
 required vision models, so it may take a little while to start.
 

@@ -76,7 +76,7 @@ export function paramOwner(key) {
 // `source`: the camera's trackers all live on the camera node.
 const SOURCE_NODE = {
   cv: 'panel:camera', face: 'panel:camera', depth: 'panel:camera', gesture: 'panel:camera',
-  mic: 'panel:mic', metronome: 'panel:metronome',
+  mic: 'panel:mic', metronome: 'panel:metronome', eeg: 'panel:eeg',
 };
 export function signalOwner(key, meta) {
   const fn = /^fn_(\d+)$/.exec(key);
