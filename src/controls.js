@@ -28,6 +28,7 @@ import { QUALITY_SYMBOL } from './chords.js';
 import { radial, VOLUME_MODES, FINGERS } from './radial.js';
 import { interval, INTERVAL_HANDS, INTERVAL_TRIGGERS, INTERVAL_UNITS } from './interval.js';
 import { micSource } from './mic.js';
+import { emotivSource } from './emotiv.js';
 import { looper }    from './looper.js';
 import { playalong } from './playalong.js';
 import { KITS, applyKit, currentKit } from './soundkit.js';
@@ -173,6 +174,19 @@ export const CONTROLS = {
       (on ? micSource.start() : Promise.resolve(micSource.stop()))
         .catch(() => {})
         .then(() => notify('mic_on'));
+    }),
+  },
+  // The headset connects in the background and says how in its own status
+  // line; starting without credentials does nothing, so this also remembers
+  // what it last tried rather than retrying every frame.
+  eeg_on: {
+    label: 'EEG', min: 0, max: 1, toggle: true,
+    read: () => (emotivSource.active ? 1 : 0),
+    apply: onIndexOnce(i => {
+      const on = i >= 1;
+      if (on === emotivSource.active) return;
+      if (on) emotivSource.start(); else emotivSource.stop();
+      notify('eeg_on');
     }),
   },
   // ── The output ──

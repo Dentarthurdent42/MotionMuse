@@ -292,7 +292,10 @@ for (const width of WIDTHS) {
     document.querySelectorAll('.sig-sec').forEach(d => { d.open = true; });
     const rows  = [...document.querySelectorAll('.sig-row')];
     const multi = rows.filter(r => r.classList.contains('sig-row-multi'));
-    const bars  = [...document.querySelectorAll('.sig-bar')];
+    // Rendered bars only: a DEV-gated node (EEG) is display:none outside DEV
+    // mode and measures 0 wide without being squeezed. checkVisibility() is
+    // false only for a hidden subtree, so a bar crushed to zero still counts.
+    const bars  = [...document.querySelectorAll('.sig-bar')].filter(b => b.checkVisibility());
     const clickCopy = el => el.closest('[data-key]')?.dataset.key
                          ?? el.closest('.sig-row')?.dataset.key ?? '';
     const first = multi[0];

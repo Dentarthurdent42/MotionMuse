@@ -11,6 +11,7 @@ import { PEDAL_SOURCES, DEFAULT_PEDAL, DEFAULT_SENSITIVITY, makePedal } from '..
 import { engine } from '../engine.js';
 import { cvSource } from '../cv.js';
 import { faceSource } from '../face.js';
+import { emotivSource } from '../emotiv.js';
 import { lsGet, lsSet } from '../storage.js';
 import { toast } from './status.js';
 import { inPort } from './ports.js';
@@ -102,6 +103,8 @@ export const pedalEnabled = () => pedalOn;
 // The tracker the chosen pedal needs, and whether it is actually running.
 function pedalReady() {
   const src = PEDAL_SOURCES[pedal.source];
+  // The headset's pedals need the headset, not the camera.
+  if (src.group === 'eeg') return emotivSource.streaming ? '' : 'connect the EEG headset';
   if (!cvSource.running) return 'start the camera';
   if (src.group === 'face' && !faceSource.faceOn) return 'switch on ☺ FACE';
   if (src.group === 'pose' && !cvSource.poseOn) return 'switch on 🧍 POSE';
@@ -143,7 +146,8 @@ export function looperSectionHTML() {
         <span class="chord-key-lbl">${inPort('loop_pedal_src')}GESTURE</span>
         <select id="pedal-src" aria-label="What presses the pedal">
           ${Object.entries(PEDAL_SOURCES).map(([id, s]) =>
-            `<option value="${id}"${id === pedal.source ? ' selected' : ''}>${s.label}</option>`).join('')}
+            // The headset's gestures are DEV-only, like the EEG node itself.
+            `<option value="${id}"${s.group === 'eeg' ? ' class="uc-feature"' : ''}${id === pedal.source ? ' selected' : ''}>${s.label}</option>`).join('')}
         </select>
       </div>
       <div class="met-row">

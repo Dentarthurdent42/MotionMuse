@@ -63,9 +63,22 @@ export const PANEL_DOCS = {
       camera runs.</p>`,
   },
   eeg: {
-    title: 'EEG Input (under construction)',
-    body: `<p>A placeholder for brain-activity signals. Not implemented yet;
-      when it is, its signals will wire like the camera's.</p>`,
+    title: 'EEG Input (experimental)',
+    body: `<p>An Emotiv headset, through the Emotiv Launcher on this computer.
+      The Launcher must be running and signed in, and the headset connected
+      there first — an EPOC Flex with its sensor map.</p>
+      <ul>
+        <li><b>Credentials</b>: the client ID and secret of a Cortex app you
+          make (free) in your Emotiv account. Kept in this browser only — never
+          in saved setups or share links.</li>
+        <li>The first time, approve MotionMuse in the Launcher.</li>
+        <li><b>Signals</b>: winks, blinks and a jaw clench, brows, smile and
+          smirks — Emotiv's own detections — plus two head tilts and the
+          headset's contact and signal quality. Facial signals fade out while
+          contact is poor.</li>
+        <li><b>ZERO TILT</b> makes the current head position level.</li>
+      </ul>
+      <p>A right wink or a clench can also press the Loop Pedal.</p>`,
   },
   emg: {
     title: 'EMG Input (under construction)',

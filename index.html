@@ -207,10 +207,35 @@
         <div class="sig-list" id="mic-signals"></div>
       </div>
 
+      <!-- EEG through an Emotiv headset and the Emotiv Launcher's Cortex
+           service (src/emotiv.js). Still DEV-gated: it has not yet been
+           played on real hardware. -->
       <div class="audio-section uc-feature" data-sec="eeg">
-        <div class="audio-section-label">EEG Input <span class="uc-badge">under construction</span></div>
-        <div class="quant-notes">Electroencephalography — not yet implemented. Will register its
-          own bus signals, mappable in the patchbay exactly like the camera's.</div>
+        <div class="audio-section-label">
+          EEG Input <span class="uc-badge">experimental</span>
+          <span class="head-sock"><button type="button" class="port port-in" data-side="in" data-key="eeg_on"
+                  aria-label="Input EEG — connect a signal here"
+                  title="Input: eeg_on — drag a signal's ● here to switch the headset with it"></button></span>
+          <button type="button" class="wave-btn" id="eeg-btn" aria-pressed="false"
+                  style="flex:0 0 auto;margin-left:auto;padding:2px 9px;"
+                  title="Use an Emotiv headset as a signal source, through the Emotiv Launcher on this computer.">OFF</button>
+        </div>
+        <div class="eeg-status" id="eeg-status" role="status" aria-live="polite"></div>
+        <div class="eeg-quality" id="eeg-quality"></div>
+        <div class="met-row">
+          <button type="button" class="wave-btn eeg-zero" id="eeg-zero" disabled
+                  title="Make the head's current position level for both tilt signals">ZERO TILT</button>
+        </div>
+        <details class="eeg-creds" id="eeg-creds">
+          <summary>Cortex app credentials</summary>
+          <label class="eeg-field">Client ID
+            <input type="text" id="eeg-client-id" autocomplete="off" spellcheck="false"></label>
+          <label class="eeg-field">Client secret
+            <input type="password" id="eeg-client-secret" autocomplete="off" spellcheck="false"></label>
+          <div class="eeg-hint">Make a Cortex app (free) in your Emotiv account to get these. They are
+            kept only in this browser — never in saved setups or share links.</div>
+        </details>
+        <div class="sig-list" id="eeg-signals"></div>
       </div>
       <div class="audio-section uc-feature" data-sec="emg">
         <div class="audio-section-label">EMG Input <span class="uc-badge">under construction</span></div>

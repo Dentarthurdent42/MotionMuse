@@ -1800,6 +1800,41 @@ option { background: var(--panel); }
   background: var(--led-accent);
   transition: width 0.06s linear;
 }
+/* The EEG node (src/ui/eeg-ui.js). The status line is the node's main
+   readout — it says which link in Launcher → approval → headset is stuck — so
+   it reads as text, not as a caption. */
+.eeg-status {
+  margin-top: 6px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text);
+  min-height: 14px;
+}
+.eeg-quality {
+  margin: 2px 0 4px;
+  font-size: 9px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  min-height: 12px;
+}
+.met-row .eeg-zero { flex: 0 0 auto; padding: 4px 10px; }
+.eeg-creds { margin: 4px 0 6px; font-size: 9px; color: var(--dim); }
+.eeg-creds > summary { cursor: pointer; letter-spacing: 1px; padding: 2px 0; }
+.eeg-field {
+  display: flex; flex-direction: column; gap: 2px;
+  margin-top: 5px; letter-spacing: 1px;
+}
+.eeg-field > input {
+  background: var(--faint);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 3px 4px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  width: 100%;
+  min-width: 0;
+}
+.eeg-hint { margin-top: 5px; line-height: 1.4; }
 .gesture-dot {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--border2); flex-shrink: 0;

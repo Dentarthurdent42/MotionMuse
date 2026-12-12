@@ -3,6 +3,8 @@ import { depthSource }                      from './depth.js';
 import { faceSource, rememberFaceIntent,
          savedFaceIntent }                  from './face.js';
 import { micSource }                        from './mic.js';
+import { emotivSource }                     from './emotiv.js';
+import { initEegUI }                        from './ui/eeg-ui.js';
 import { buildInfo, buildLabel }            from './build.js';
 import { engine }                           from './engine.js';
 import { mapper, trackersFor }              from './mapper.js';
@@ -92,6 +94,7 @@ function loop() {
     // signal already carries.
     graph.tick();
     micSource.tick();      // cheap no-op unless the mic is on
+    emotivSource.tick();   // …and unless the EEG headset is
     gesture.tick();        // recognize hand gestures → gesture_<id> bus signals
     // Hand cursor — cheap no-op unless enabled. Sits between gesture and
     // chordmode so a claim made this frame is respected this frame. DEV-gated
@@ -883,6 +886,7 @@ cvSource.registerSignals();    // hand/pose signals are mappable up front
 faceSource.registerSignals();  // face/gaze signals are mappable up front
 gesture.registerSignals();     // gesture_<id> signals are mappable up front
 metronome.registerSignals();   // the beat clock is wirable like any signal
+emotivSource.registerSignals(); // the headset's, so a saved cable survives without one
 // Every slider in the app gets a typed twin, including panels that rebuild
 // themselves and any slider added later — see ui/numeric.js.
 watchRanges();
@@ -910,6 +914,7 @@ initStage();              // fullscreen gesture stage (DEV, under construction)
 initShare();              // SHARE → a QR code of this setup
 initModelPanel();         // dev-mode pose model comparison panel
 initHeaderHelp();         // the header ? — how the app works, as one short card
+initEegUI();              // EEG node: switch, credentials, status (DEV, experimental)
 const hadSession = preset.restoreLocal();   // last session's mappings + settings
 // …which may have just come from a scanned QR code. A setup that arrived that
 // way gets the tour for what it actually is — not the full one, and only the

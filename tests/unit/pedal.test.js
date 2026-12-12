@@ -23,9 +23,11 @@ test('the default pedal needs no face model', () => {
     'a pedal that only works with FACE on is a pedal most people never find');
 });
 
-test('both sources read a velocity, not a position', () => {
+test('the camera sources read a velocity, not a position', () => {
   // The whole reason a brow flick can coexist with brow_raise driving pitch.
-  for (const s of Object.values(PEDAL_SOURCES))
+  // The headset's are levels by design: Cortex has already turned a wink into
+  // a pulse, and a pulse has no held position to confuse it with.
+  for (const s of Object.values(PEDAL_SOURCES).filter(s => !s.level))
     assert.ok(s.key.endsWith('_vel'), `${s.key} should be a rate of change`);
 });
 
@@ -112,4 +114,36 @@ test('reset re-arms a pedal that was mid-nod', () => {
   assert.equal(p.tick(1000), true);
   p.reset();
   assert.equal(p.tick(2000), true, 'after a reset the next crossing counts again');
+});
+
+test('a wink from the headset is one press', () => {
+  // Cortex reports a wink as a short 0→1 pulse; the level threshold sits at
+  // half strength by default, so the pulse crosses it once and its fall re-arms.
+  const p = makePedal({ source: 'wink' });
+  let t = 0;
+  const step = v => { set('wink', v); return p.tick(t += 33); };
+  assert.equal(step(0), false);
+  assert.equal(step(1), true, 'the wink fires');
+  assert.equal(step(1), false, 'still the same wink');
+  assert.equal(step(0), false);
+  t += 1000;
+  assert.equal(step(1), true, 'a second wink, after the refractory window, is a second press');
+});
+
+test('a level source keeps its threshold inside 0–1 at every sensitivity', () => {
+  // A velocity threshold of 4 is reachable; a level threshold of 4 never is.
+  for (const sensitivity of [0.3, DEFAULT_SENSITIVITY, 4]) {
+    const p = makePedal({ source: 'clench', sensitivity });
+    set('clench', 0);
+    p.tick(0);
+    set('clench', 1);
+    assert.equal(p.tick(1000), true, `a full clench presses at sensitivity ${sensitivity}`);
+  }
+  const light = makePedal({ source: 'clench' });
+  set('clench', 0.3);
+  assert.equal(light.tick(1000), false, 'a light clench at the default does not press');
+});
+
+test('new pedal sources are appended, so saved cable steps keep their meaning', () => {
+  assert.deepEqual(Object.keys(PEDAL_SOURCES).slice(0, 2), ['nod', 'brow']);
 });

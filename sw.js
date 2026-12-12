@@ -1,4 +1,4 @@
-const CACHE = 'motionmuse-v53';
+const CACHE = 'motionmuse-v54';
 
 // MediaPipe wasm + .task model files live at versioned/immutable URLs, so
 // cache-first is safe and saves ~10-25MB of re-download on every cold load
@@ -100,6 +100,7 @@ const STATIC = [
   '/src/ui/uicontrol-ui.js',
   '/src/ui/uidriver.js',
   '/src/ui/looper-ui.js',
+  '/src/ui/eeg-ui.js',
   '/src/arp.js',
   '/src/arpvoice.js',
   '/src/graph.js',
@@ -108,6 +109,9 @@ const STATIC = [
   '/src/build.js',
   '/src/is.js',
   '/src/mic.js',
+  '/src/cortex.js',
+  '/src/emotivmap.js',
+  '/src/emotiv.js',
   '/src/saved.js',
   '/src/shepard.js',
   '/src/stage.js',
