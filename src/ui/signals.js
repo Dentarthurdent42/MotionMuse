@@ -18,6 +18,7 @@ import { bus, velKeyOf } from '../bus.js';
 import { toast } from './status.js';
 import { cvSource }   from '../cv.js';
 import { faceSource } from '../face.js';
+import { emotivSource } from '../emotiv.js';
 import { signalOwner } from '../params.js';
 
 // Where each node's signals are rendered. Absent containers (a node not yet
@@ -25,6 +26,7 @@ import { signalOwner } from '../params.js';
 const HOSTS = {
   'panel:camera':    'cam-signals',
   'panel:mic':       'mic-signals',
+  'panel:eeg':       'eeg-signals',
   'panel:metronome': 'metro-signals',
 };
 
@@ -44,9 +46,11 @@ const GROUP_SOURCE = {
 };
 // Nothing the camera measures is "live" without a camera, whatever the
 // tracker flags say. The mic's and the metronome's groups are live while
-// they run; those modules gate their own rows through `on` below.
+// they run; those modules gate their own rows through `on` below. The
+// headset's are registered up front, so they fold away until it streams.
 const groupLive = (g, owner) => {
   if (owner === 'panel:camera') return cvSource.running && (GROUP_SOURCE[g] ?? (() => true))();
+  if (owner === 'panel:eeg') return emotivSource.streaming;
   return true;
 };
 

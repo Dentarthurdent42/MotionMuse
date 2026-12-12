@@ -23,6 +23,7 @@ import { shadergraph } from './shadergraph.js';
 const ALL_CATS = () => [
   ['Camera',       ['camera_on', 'track_hands_l', 'track_hands_r', 'track_pose', 'track_face', 'track_gaze'], 'panel:camera'],
   ['Microphone',   ['mic_on'], 'panel:mic'],
+  ['EEG',          ['eeg_on'], 'panel:eeg'],
   ['Output',       ['mute', 'volume', 'reverb_mix', 'loop_volume'], 'panel:output'],
   ['Oscillators', ['osc_count', 'shepard_lead', ...Array.from({ length: engine.getOscCount() }, (_, i) =>
     [`osc${i + 1}_type`, `osc${i + 1}_freq`, `osc${i + 1}_detune`, `osc${i + 1}_volume`]).flat()], 'panel:oscillators'],
@@ -76,7 +77,7 @@ export function paramOwner(key) {
 // `source`: the camera's trackers all live on the camera node.
 const SOURCE_NODE = {
   cv: 'panel:camera', face: 'panel:camera', depth: 'panel:camera', gesture: 'panel:camera',
-  mic: 'panel:mic', metronome: 'panel:metronome',
+  mic: 'panel:mic', metronome: 'panel:metronome', eeg: 'panel:eeg',
 };
 export function signalOwner(key, meta) {
   const fn = /^fn_(\d+)$/.exec(key);

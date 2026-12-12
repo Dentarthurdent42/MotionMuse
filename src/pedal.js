@@ -24,6 +24,13 @@ export const PEDAL_SOURCES = {
   // model needed for the default.
   nod:  { key: 'nose_y_vel',     label: 'NOD',   group: 'pose', hint: 'Dip your head sharply' },
   brow: { key: 'brow_raise_vel', label: 'BROWS', group: 'face', hint: 'Flick your eyebrows up' },
+  // From an Emotiv headset (src/emotiv.js). These are LEVELS, not velocities:
+  // Cortex has already done the detecting, so a wink arrives as a short pulse
+  // and a clench as a strength, and neither is something playing produces by
+  // itself. A deliberate right wink rather than a blink, which is involuntary.
+  // Appended, never inserted: a cable's steps index into this list.
+  wink:   { key: 'eeg_wink_r', label: 'WINK (EEG)',   group: 'eeg', level: true, hint: 'Wink your right eye' },
+  clench: { key: 'eeg_clench', label: 'CLENCH (EEG)', group: 'eeg', level: true, hint: 'Clench your jaw' },
 };
 
 export const DEFAULT_PEDAL = 'nod';
@@ -44,6 +51,13 @@ const REARM_FRACTION = 0.35;
 // neck springs back.
 const REFRACTORY_MS = 700;
 
+// A level source is 0–1, so the one sensitivity setting maps onto a threshold
+// in that range: the default lands on half strength, and the top of the
+// slider stops short of 1, which a level may never quite reach.
+export function thresholdOf(sig, sensitivity) {
+  return sig?.level ? Math.min(0.95, sensitivity * 0.5 / DEFAULT_SENSITIVITY) : sensitivity;
+}
+
 export function makePedal({ source = DEFAULT_PEDAL, sensitivity = DEFAULT_SENSITIVITY } = {}) {
   let armed = true;
   let lastFire = -Infinity;
@@ -54,7 +68,7 @@ export function makePedal({ source = DEFAULT_PEDAL, sensitivity = DEFAULT_SENSIT
     reading() {
       const sig = PEDAL_SOURCES[this.source];
       const v = sig ? (bus.signals.get(sig.key)?.value ?? 0) : 0;
-      return Math.max(0, Math.min(1, v / this.sensitivity));
+      return Math.max(0, Math.min(1, v / thresholdOf(sig, this.sensitivity)));
     },
     // Returns true on the frame the pedal goes down. `now` is injected so the
     // timing is testable without a clock.
@@ -62,11 +76,12 @@ export function makePedal({ source = DEFAULT_PEDAL, sensitivity = DEFAULT_SENSIT
       const sig = PEDAL_SOURCES[this.source];
       if (!sig) return false;
       const v = bus.signals.get(sig.key)?.value ?? 0;
+      const threshold = thresholdOf(sig, this.sensitivity);
       if (!armed) {
-        if (v < this.sensitivity * REARM_FRACTION) armed = true;
+        if (v < threshold * REARM_FRACTION) armed = true;
         return false;
       }
-      if (v < this.sensitivity) return false;
+      if (v < threshold) return false;
       armed = false;
       if (now - lastFire < REFRACTORY_MS) return false;
       lastFire = now;

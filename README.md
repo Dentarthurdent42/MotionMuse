@@ -46,6 +46,24 @@ Use a current browser with camera and WebGL support. Grant camera permission
 when prompted, and run the app over HTTPS or from `localhost` for the camera to
 work.
 
+### EEG headset (experimental)
+
+An Emotiv headset can be an input through the Emotiv Launcher. The EEG Input
+node only appears in DEV mode for now, because it has not been played on real
+hardware yet.
+
+1. Install the Emotiv Launcher, sign in, and connect the headset there. Connect
+   an EPOC Flex with its sensor map.
+2. In your Emotiv account, create a Cortex app. This is free. Copy its client
+   ID and secret into the node's credentials. They stay in this browser and are
+   never put in saved setups or share links.
+3. Switch the node on, then approve MotionMuse in the Launcher the first time.
+
+Everything the node uses works with a free Emotiv account: Emotiv's facial
+detections (winks, clench, brows), head motion, and sensor quality. In Chrome,
+the page may ask to reach apps on this device. Allow it, because the Launcher
+listens on `localhost`.
+
 ## Development
 
 There is no bundling step. To install the development dependencies and run the
