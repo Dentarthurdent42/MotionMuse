@@ -9,6 +9,7 @@ import { shareableSnapshot, encodeState, decodeState, shareUrl, readShareUrl,
          cleanShareLabel, SHARE_LABEL_MAX, shareFingerprint,
          QR_COMFORTABLE_VERSION } from '../share.js';
 import { encodeQR, drawQR } from '../qr.js';
+import { NEWER_SETUP } from '../presetformat.js';
 import { saveConfig, setCurrentConfig } from '../saved.js';
 import { toast } from './status.js';
 import { lsGet, lsSet } from '../storage.js';
@@ -260,7 +261,8 @@ export async function consumeSharedLink() {
   history.replaceState(null, '', location.pathname + location.search);
   try {
     const data = await decodeState(payload);
-    if (!applyAll(data).ok) throw new Error('not a MotionMuse setup');
+    const { ok, newer } = applyAll(data);
+    if (!ok) throw new Error('not a MotionMuse setup');
     saveLocal();
     // A named link is a named configuration. Whoever sent it already said what
     // this is, and without keeping it the setup is yours only until you touch a
@@ -270,7 +272,7 @@ export async function consumeSharedLink() {
     const kept = saveConfig(data.label, shareableSnapshot(data));
     if (kept) setCurrentConfig(kept.name);
     // Is this the first time this particular link has been followed? Only a
-    // first open is worth a tour: reopening a pinned QR, or reloading, lands
+    // first open is worth flagging help for: reopening a pinned QR, or reloading, lands
     // you on a setup that is already yours.
     const fp = shareFingerprint(payload);
     const first = lsGet(SEEN_KEY) !== fp;
@@ -279,7 +281,7 @@ export async function consumeSharedLink() {
     // setup happens on the far side of it. Re-cleaned rather than trusted:
     // this string came out of somebody else's URL.
     sessionStorage.setItem('motionmuse-shared',
-      JSON.stringify({ label: cleanShareLabel(data.label), first }));
+      JSON.stringify({ label: cleanShareLabel(data.label), first, newer }));
     location.reload();
     return true;
   } catch (err) {
@@ -294,7 +296,7 @@ export async function consumeSharedLink() {
 // Say so once, after the reload — otherwise the app silently looks different
 // from the one the person left.
 // Returns what just arrived, or null — main.js uses it to decide whether the
-// setup is new enough to be worth a tour.
+// setup is new enough for its help to be worth flagging.
 export function announceSharedLink() {
   const mark = sessionStorage.getItem('motionmuse-shared');
   if (!mark) return null;
@@ -302,6 +304,9 @@ export function announceSharedLink() {
   let opened;
   try { opened = JSON.parse(mark); } catch { opened = { label: '', first: true }; }
   const label = cleanShareLabel(opened?.label);
-  toast(label ? `Opened: ${label}` : 'Opened a shared setup');
+  const said = label ? `Opened: ${label}` : 'Opened a shared setup';
+  // A link from a newer app than this one still opens, but whatever this build
+  // does not understand is left out — which should not go unsaid.
+  toast(opened?.newer === true ? `${said} · ${NEWER_SETUP}` : said);
   return { label, first: opened?.first !== false };
 }

@@ -5,14 +5,17 @@
 // is not a starting point, it is the absence of one, and it makes the first
 // thirty seconds a hunt for where the instrument is.
 //
-// So the first visit asks. Every mapping preset is offered, plus the four
-// in-key ways of playing — handshapes or radial mode, each sounding
-// chords or single notes; ways of playing rather than patches — and an
-// explicit blank.
+// So the first visit asks. Every mapping preset is offered, plus the in-key
+// ways of playing — handshapes or radial mode, each sounding chords or single
+// notes, and interval mode; ways of playing rather than patches — and an
+// explicit blank. The in-key ones are offered again under PRESET (see
+// preset-menu.js), since this picker only appears once.
 
 import { mapper, PRESETS, trackersFor } from '../mapper.js';
-import { chordmode } from '../chordmode.js';
+import { chordmode, DEFAULT_ACCIDENTAL_GESTURES, DEFAULT_QUALITY_GESTURES } from '../chordmode.js';
 import { radial } from '../radial.js';
+import { interval } from '../interval.js';
+import { metronome } from '../metronome.js';
 import { engine } from '../engine.js';
 import { lsGet, lsSet } from '../storage.js';
 import { readShareUrl } from '../share.js';
@@ -35,7 +38,7 @@ export const STARTERS = [
   {
     id: 'chords', kind: 'chords', mode: 'chords', voicing: 'chord',
     name: 'Handshapes · Chords',
-    hint: 'Handshapes play chords in a key — no lead oscillator, no wiring',
+    hint: 'Handshapes play chords in a key; your other hand makes them major, minor, 7th… — no wiring',
   },
   // The same seven shapes, the same key, one note at a time. Offered here
   // rather than left as a switch inside the panel because "I want to play a
@@ -55,7 +58,14 @@ export const STARTERS = [
   {
     id: 'radial-chords', kind: 'radial', mode: 'chords', voicing: 'chord',
     name: 'Radial Mode · Chords',
-    hint: 'The same ring, each section a chord of the key',
+    hint: 'The same ring, each section a chord of the key — your other hand sets its quality',
+  },
+  // Shapes that name a move rather than a note: a 3 is a third from wherever
+  // the tune is. On the metronome's beat, so it starts the (muted) clock.
+  {
+    id: 'intervals', kind: 'interval', mode: 'chords',
+    name: 'Interval Mode · Steps & Leaps',
+    hint: 'A handshape is the distance to the next note, played on the beat — lean your hand left to go down, ASL 0 holds, a fist rests',
   },
   ...PRESETS.map(p => ({ id: p.id, kind: 'preset', mode: 'osc',
                          name: p.name, hint: p.hint })),
@@ -68,9 +78,9 @@ export const STARTERS = [
 // The two ways of playing, kept apart in the picker. They are different
 // instruments, not variations of one: an oscillator patch wires continuous
 // signals to pitch and timbre, handshape mode triggers pitch from shapes. The
-// guided tour follows whichever you choose, so the split is what tells it which
-// tour to give you. Blank sits with the oscillator group because building from
-// nothing means the patchbay.
+// help follows whichever you choose — that mode's node is the `?` that pulses.
+// Blank sits with the oscillator group because building from nothing means
+// the patchbay.
 // Handshapes lead. They are the entries that play music the moment you make a
 // shape, so they are the best first thing to hand someone who has just arrived
 // — and chords were bottom of the list, below a scroll on a phone.
@@ -106,6 +116,19 @@ export function applyStarter(id, { applyTrackers }) {
   // The remaining kinds all start from nothing wired.
   mapper.load([]);
 
+  // …except the off hand's vocabulary, which every in-key start states rather
+  // than inherits: ♯ / ♭ for single notes, and the Chord Quality node's
+  // shapes for chords — thumbs up MAJ, thumbs down MIN, the O for DIM, horns
+  // for 7, I-love-you for MAJ7 (see DEFAULT_QUALITY_GESTURES for why each).
+  // Both modes read them; radial reads them with gesture mode switched off.
+  // Interval Mode shares the chord voice bank, so every other start ends it.
+  if (s.kind !== 'interval') interval.setEnabled(false);
+
+  if (s.kind === 'chords' || s.kind === 'radial') {
+    chordmode.setAccidentalGestures({ ...DEFAULT_ACCIDENTAL_GESTURES });
+    chordmode.setQualityGestures({ ...DEFAULT_QUALITY_GESTURES });
+  }
+
   if (s.kind === 'chords') {
     // Enabling parks radial mode — the two share the chord voice bank —
     // and every in-key start states its whole self: voicing AND Shepard
@@ -129,6 +152,20 @@ export function applyStarter(id, { applyTrackers }) {
     // Both hands: one wears the ring, the other bends notes with the
     // accidental shapes. Pose too — the forearm axis is what the ring rides.
     return applyTrackers({ handsL: true, handsR: true, pose: true, face: false, gaze: false })
+      .then(() => s);
+  }
+
+  if (s.kind === 'interval') {
+    // Shipped settings, switched on: one hand (the right), read on the
+    // metronome's beat, counted in scale steps. Enabling parks the other two
+    // in-key modes. No Shepard tones — they fold every note into one octave,
+    // so an octave leap would sound like standing still.
+    interval.load({ enabled: true });
+    engine.setShepard({ chord: false });
+    engine.setOscCount(0);
+    metronome.setOn(true);
+    // Both hands, so switching HANDS to TWO plays without a trip to the header.
+    return applyTrackers({ handsL: true, handsR: true, pose: false, face: false, gaze: false })
       .then(() => s);
   }
 

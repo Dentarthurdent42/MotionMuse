@@ -1,7 +1,7 @@
 import { bus }                                             from './bus.js';
 import { push30, dist3, angleBetween, handOpenness, fingerExt, pinchStrength,
          torsoFrame, shoulderAngles,
-         thumbOut, thumbContact }                          from './math.js';
+         thumbOut, thumbContact, handTilt }                from './math.js';
 import { setStatus }                                        from './ui/status.js';
 import { themeToken }                                       from './ui/theme.js';
 import { depthSource }                                      from './depth.js';
@@ -84,6 +84,7 @@ export const cvSource = {
   running:  false,
   lastTime: -1,
   _lat:     null,
+  _signalsReady: false,
 
   // Which models run. Hand tracking is normally the frame-rate bottleneck —
   // it costs roughly twice what pose does — so being able to switch either
@@ -160,7 +161,13 @@ export const cvSource = {
   },
 
   // ── Register all CV signals into the bus ────────────────────────────
+  // Called from startCamera (so the outputs exist the moment the picture
+  // does) and still from init (so a caller that only loads models gets them
+  // too). Registering twice would reset every signal's adaptive calibration,
+  // so the second call is a no-op.
   registerSignals() {
+    if (this._signalsReady) return;
+    this._signalsReady = true;
     ['L', 'R'].forEach(s => {
       const lbl = s === 'L' ? 'Left' : 'Right';
       const g   = `hand ${s.toLowerCase()}`;
@@ -168,6 +175,9 @@ export const cvSource = {
       bus.register(`hand_${s}_y`,      { velocity: true, label: `${lbl} Wrist Y`,  group: g, min: 0, max: 1,   source: 'cv', smooth: true });
       bus.register(`hand_${s}_open`,   { velocity: true, label: `${lbl} Openness`, group: g, min: 0, max: 1,   source: 'cv', smooth: true });
       bus.register(`hand_${s}_spread`, { velocity: true, label: `${lbl} Spread`,   group: g, min: 0, max: 1,   source: 'cv', smooth: true });
+      // The palm's lean, −1 (fingers to your left) … +1 (to your right) —
+      // Interval Mode reads it as up / down (math.js handTilt).
+      bus.register(`hand_${s}_tilt`,   { velocity: true, label: `${lbl} Tilt`,     group: g, min: -1, max: 1,  source: 'cv', smooth: true });
       // Pinch drives volume articulation, where lag is the enemy: a note has
       // to start when the fingers open, not 100 ms later. Snappier One-Euro
       // than the default (2.5 Hz base, and beta high enough that the cutoff
@@ -363,15 +373,63 @@ export const cvSource = {
     }
   },
 
+  // Wait for the stream's dimensions, but never forever. `onloadedmetadata`
+  // is a one-shot property assignment: if the event has already fired by the
+  // time we get here the promise never settles, and the button sits on
+  // LOADING… with no error and no way back. Both halves are guarded — the
+  // already-ready case returns at once, and a stream that never reports
+  // metadata gives up after a second and lets the overlay size itself from
+  // the element instead.
+  _metadata(ms = 1000) {
+    if (this.video.readyState >= 1) return Promise.resolve();   // HAVE_METADATA
+    return new Promise(resolve => {
+      const done = () => { clearTimeout(timer); this.video.removeEventListener('loadedmetadata', done); resolve(); };
+      const timer = setTimeout(done, ms);
+      this.video.addEventListener('loadedmetadata', done);
+    });
+  },
+
   // ── Camera startup ───────────────────────────────────────────────────
+  //
+  // getUserMedia is the FIRST thing that happens here, and nothing is awaited
+  // before it. That ordering is the whole point:
+  //
+  //   • the permission prompt is what a person means by "the camera starting",
+  //     so it has to arrive while their finger is still on the button rather
+  //     than after a download;
+  //   • the prompt is gated on transient user activation, which expires a few
+  //     seconds after the tap. The models behind this app are ~15MB (see
+  //     CDN_RE in sw.js); awaiting them first spends that activation on a
+  //     progress bar, and on iOS the call is then refused outright — which
+  //     the UI reports as a permission error for a permission nobody was ever
+  //     asked for.
+  //
+  // So the picture comes up on the stream alone. `loop` runs without models
+  // and simply has nothing to infer yet; main.js loads them behind the live
+  // picture and tracking joins a few seconds later.
   async startCamera() {
     this.video  = document.getElementById('video');
     this.canvas = document.getElementById('overlay');
     this.ctx    = this.canvas.getContext('2d');
 
+    // Some in-app browsers and insecure pages have no mediaDevices at all;
+    // named, so the message can say what to do rather than "undefined".
+    if (!navigator.mediaDevices?.getUserMedia) {
+      const e = new Error(window.isSecureContext ? 'navigator.mediaDevices is unavailable in this browser'
+                                                  : 'the page is not a secure context (https)');
+      e.name = window.isSecureContext ? 'NoMediaDevices' : 'SecurityError';
+      throw e;
+    }
     const stream = await navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS);
+    // The outputs are a property of the camera, not of the models: a patch
+    // can be wired to `hand_L_x` while the hand model is still downloading.
+    this.registerSignals();
     this.video.srcObject = stream;
-    await new Promise(r => this.video.onloadedmetadata = r);
+    await this._metadata();
+    // `autoplay` fired long before this element had a source, and does not
+    // fire again. Without this the picture is a still black frame on iOS —
+    // and `loop` is gated on the video clock, so nothing would ever tick.
+    try { await this.video.play(); } catch { /* resumed by restore() */ }
 
     const wrap = this.video.parentElement;
     this.canvas.width  = wrap.offsetWidth;
@@ -429,6 +487,16 @@ export const cvSource = {
     return !this.video.paused;
   },
 
+  // Is the camera "on" but not actually delivering a picture? True when the
+  // track has ended or the element is paused — what a backgrounded tab leaves
+  // behind, and what restore() could not undo. The inference loop is gated on
+  // the video's clock, so this is also the state in which the signals freeze.
+  stalled() {
+    if (!this.running || !this.video) return false;
+    const track = this.video.srcObject?.getVideoTracks?.()[0];
+    return !track || track.readyState === 'ended' || this.video.paused || this.video.ended;
+  },
+
   stopCamera() {
     this.running = false;
     // No camera means no hands to steer with — an armed cursor would be a
@@ -467,14 +535,19 @@ export const cvSource = {
         // other runs EVERY frame rather than idling on its turn: switching
         // pose off is meant to buy hand tracking the whole frame budget, and
         // keeping the alternation would have thrown half of it away.
-        const both = this.handsOn && this.poseOn;
+        // A model that has not finished downloading is simply not in the
+        // alternation yet: the picture and the overlay are already live, and
+        // each model joins the moment it resolves.
+        const handsUp = this.handsOn && !!this.hand;
+        const poseUp  = this.poseOn  && !!this.poseBackend;
+        const both = handsUp && poseUp;
         // An armed hand cursor deserves the frame budget: tilt the
         // alternation to hands 3-of-4 (~22Hz at 30fps) while it is, and give
         // pose the remaining quarter. Plain alternation otherwise.
         const boost = both && uicontrol.wantsPriority();
         const runHand = both ? (boost ? (lat.frame & 3) !== 3 : (lat.frame & 1) === 0)
-                             : this.handsOn;
-        const runPose = both ? !runHand : this.poseOn;
+                             : handsUp;
+        const runPose = both ? !runHand : poseUp;
         if (runHand) {
           const hr = this.hand.recognizeForVideo
             ? this.hand.recognizeForVideo(this.video, now)
@@ -666,6 +739,7 @@ export const cvSource = {
         bus.update(`hand_${s}_y`,      1 - lm[0].y); // flip: up = 1
         bus.update(`hand_${s}_open`,   handOpenness(lm));
         bus.update(`hand_${s}_spread`, Math.min(1, dist3(lm[4], lm[20]) / (dist3(lm[0], lm[9]) * 2.5)));
+        bus.update(`hand_${s}_tilt`,   handTilt(lm, this.video ? this.video.videoWidth / this.video.videoHeight : 1));
         ['thumb','index','middle','ring','pinky'].forEach((n, fi) =>
           bus.update(`finger_${s}_${n}`, fingerExt(lm, fi))
         );
@@ -678,7 +752,7 @@ export const cvSource = {
           bus.update(`pinch_${s}`, pinchStrength(wlm[4], wlm[8]));
         }
       } else {
-        [`hand_${s}_x`, `hand_${s}_y`, `hand_${s}_open`, `hand_${s}_spread`]
+        [`hand_${s}_x`, `hand_${s}_y`, `hand_${s}_open`, `hand_${s}_spread`, `hand_${s}_tilt`]
           .forEach(k => bus.decay(k));
         // Pinch does NOT decay toward 0: 0 now means "hand open", which a
         // volume mapping reads as full blast. Losing tracking must fail quiet,
