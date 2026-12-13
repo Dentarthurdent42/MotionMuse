@@ -1070,11 +1070,47 @@ The tour is built for a project that changes weekly:
   don't show until the app is in it — the tour adapts to what's actually on
   screen.
 
+## EEG input (Emotiv)
+
+The **EEG Input** node reads an Emotiv headset — EPOC X, EPOC Flex, Insight,
+MN8 — through **Cortex**, the service Emotiv Launcher runs at
+`wss://localhost:6868` (`src/eeg.js`). Emotiv receivers are encrypted, so
+Cortex is the only way in, and it is a plain JSON-RPC WebSocket: no bridge or
+native helper is needed.
+
+1. Install **Emotiv Launcher**, sign in, switch the headset on and check it
+   connects there.
+2. Once, create a Cortex app at emotiv.com → My Account → **Cortex Apps** and
+   paste its **Client ID** and **Client Secret** into the node. They are kept
+   in this browser's localStorage and sent only to localhost.
+3. Press **OFF → ON**. The first time, Launcher asks you to approve MotionMuse.
+
+Signals, all on the EEG node:
+
+| Signals | From | Notes |
+|---|---|---|
+| `eeg_theta` `eeg_alpha` `eeg_beta_lo` `eeg_beta_hi` `eeg_gamma` | band power, ~8 Hz | each band's *share* of the total, averaged over the cap: contact and gel move absolute power by orders of magnitude, the share is what moves when you close your eyes (alpha) or concentrate (beta) |
+| `eeg_attention` `eeg_engage` `eeg_excite` `eeg_stress` `eeg_relax` `eeg_interest` | performance metrics | 0.1 Hz without an Emotiv license, 2 Hz with one: moods, not gestures |
+| `eeg_blink` `eeg_brow` `eeg_frown` `eeg_smile` `eeg_clench` | facial expressions | pulses that decay over ~¼ s, so an event is an envelope a cable can see |
+| `eeg_command` | mental commands | the power of whichever trained action is active (train in EmotivBCI) |
+| `eeg_head_pitch` `eeg_head_roll` | the headset's IMU | degrees from the pose at connect, with velocities |
+
+The status line shows how many sensors are in contact, and the battery. Band
+power averages only sensors with at least fair contact (2 of 4), so an
+electrode that is not placed or not wet adds nothing. Raw EEG needs a paid
+Emotiv license and is not used.
+
+**EPOC Flex:** it streams over its USB receiver dongle; its USB-C cable is for
+charging only (and Emotiv warns against wearing it while charging). Emotiv's
+detections — metrics, facial actions, mental commands — run on a Flex only
+when its layout matches the EPOC X's 14 positions, so with any other layout
+the node offers band power and head tilt, and lists only those.
+
 ## Developer mode
 
 Most features are visible by default, but experimental / in-progress ones are
 tucked behind the **DEV** toggle in the header (persisted). With dev mode off,
-the **EEG/EMG** source tabs, the **◈ LiDAR** depth toggle, the **MODELS** panel,
+the **EMG** source tab, the **◈ LiDAR** depth toggle, the **MODELS** panel,
 the inference HUD under the camera, the **Shader** panel, the **🖐 CURSOR** hand
 cursor (button, its three ⚙ settings rows, and its hotkey) and the **◭ STAGE**
 gesture stage are hidden — a deliberate *progressive-disclosure* choice so

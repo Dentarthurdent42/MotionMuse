@@ -207,10 +207,26 @@
         <div class="sig-list" id="mic-signals"></div>
       </div>
 
-      <div class="audio-section uc-feature" data-sec="eeg">
-        <div class="audio-section-label">EEG Input <span class="uc-badge">under construction</span></div>
-        <div class="quant-notes">Electroencephalography — not yet implemented. Will register its
-          own bus signals, mappable in the patchbay exactly like the camera's.</div>
+      <!-- EEG: an Emotiv headset through Emotiv's local Cortex service
+           (src/eeg.js). A working input, so no uc-feature gate. -->
+      <div class="audio-section" data-sec="eeg">
+        <div class="audio-section-label">
+          EEG Input
+          <button type="button" class="wave-btn" id="eeg-btn" aria-pressed="false"
+                  style="flex:0 0 auto;margin-left:auto;padding:2px 9px;"
+                  title="Connect an Emotiv headset through Emotiv Launcher (Cortex, localhost:6868)">OFF</button>
+        </div>
+        <div class="quant-notes" id="eeg-status">Emotiv EPOC / Insight via Emotiv Launcher. Needs a Cortex app's Client ID and Secret.</div>
+        <details class="eeg-creds" id="eeg-creds">
+          <summary>Cortex credentials</summary>
+          <label class="eeg-field">CLIENT ID
+            <input type="text" id="eeg-client-id" autocomplete="off" spellcheck="false"></label>
+          <label class="eeg-field">CLIENT SECRET
+            <input type="password" id="eeg-client-secret" autocomplete="off" spellcheck="false"></label>
+          <div class="quant-notes">Create them once at emotiv.com → My Account → Cortex Apps. Kept in this
+            browser and sent only to Emotiv Launcher on this computer.</div>
+        </details>
+        <div class="sig-list" id="eeg-signals"></div>
       </div>
       <div class="audio-section uc-feature" data-sec="emg">
         <div class="audio-section-label">EMG Input <span class="uc-badge">under construction</span></div>

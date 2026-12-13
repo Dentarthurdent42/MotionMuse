@@ -25,6 +25,7 @@ import { signalOwner } from '../params.js';
 const HOSTS = {
   'panel:camera':    'cam-signals',
   'panel:mic':       'mic-signals',
+  'panel:eeg':       'eeg-signals',
   'panel:metronome': 'metro-signals',
 };
 
