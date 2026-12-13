@@ -108,6 +108,7 @@ const STATIC = [
   '/src/build.js',
   '/src/is.js',
   '/src/mic.js',
+  '/src/eeg.js',
   '/src/saved.js',
   '/src/shepard.js',
   '/src/stage.js',

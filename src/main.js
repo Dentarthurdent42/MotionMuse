@@ -3,6 +3,7 @@ import { depthSource }                      from './depth.js';
 import { faceSource, rememberFaceIntent,
          savedFaceIntent }                  from './face.js';
 import { micSource }                        from './mic.js';
+import { eegSource }                        from './eeg.js';
 import { buildInfo, buildLabel }            from './build.js';
 import { engine }                           from './engine.js';
 import { mapper, trackersFor }              from './mapper.js';
@@ -92,6 +93,7 @@ function loop() {
     // signal already carries.
     graph.tick();
     micSource.tick();      // cheap no-op unless the mic is on
+    eegSource.tick();      // cheap no-op unless an EEG headset is connected
     gesture.tick();        // recognize hand gestures → gesture_<id> bus signals
     // Hand cursor — cheap no-op unless enabled. Sits between gesture and
     // chordmode so a claim made this frame is respected this frame. DEV-gated
@@ -437,6 +439,85 @@ if (micBtn) {
         : `Microphone unavailable: ${err?.message ?? err}`);
     } finally {
       micBtn.disabled = false;
+    }
+  });
+}
+
+// ── EEG (Emotiv via Cortex) ──────────────────────────────────────────────
+// The button connects through Emotiv Launcher; the status line carries every
+// step of that (approval, headset search, session) because each can stall on
+// something only the user can fix, and a silent spinner would hide which.
+{
+  const btn = document.getElementById('eeg-btn');
+  const line = document.getElementById('eeg-status');
+  const idIn = document.getElementById('eeg-client-id');
+  const secretIn = document.getElementById('eeg-client-secret');
+  const creds = document.getElementById('eeg-creds');
+  const tiltBtn = document.getElementById('eeg-tilt-btn');
+  const saved = eegSource.credentials();
+  if (idIn) idIn.value = saved.clientId ?? '';
+  if (secretIn) secretIn.value = saved.clientSecret ?? '';
+  if (creds) creds.open = !(saved.clientId && saved.clientSecret);
+  const save = () => eegSource.setCredentials(idIn?.value ?? '', secretIn?.value ?? '');
+  idIn?.addEventListener('change', save);
+  secretIn?.addEventListener('change', save);
+
+  let lastText = '';
+  const render = () => {
+    if (!btn || !line) return;
+    const s = eegSource.status;
+    const busy = s === 'connecting';
+    btn.textContent = s === 'on' ? 'ON' : busy ? '…' : 'OFF';
+    btn.classList.toggle('on', s === 'on');
+    btn.setAttribute('aria-pressed', String(s === 'on' || busy));
+    let text = eegSource.detail;
+    if (s === 'on') {
+      const bits = [eegSource.detail];
+      if (eegSource.totalChannels) bits.push(`${eegSource.goodChannels}/${eegSource.totalChannels} sensors in contact`);
+      if (eegSource.battery != null) bits.push(`battery ${Math.round(eegSource.battery)}%`);
+      if (eegSource.command) bits.push(`command: ${eegSource.command}`);
+      if (!eegSource.tiltCalibrated) bits.push('tilt not calibrated');
+      text = bits.filter(Boolean).join(' · ');
+    } else if (s === 'off') {
+      text = 'Emotiv EPOC / Insight via Emotiv Launcher. Needs a Cortex app\u2019s Client ID and Secret.';
+    }
+    line.classList.toggle('err', s === 'error');
+    if (text !== lastText) { line.textContent = text; lastText = text; }
+  };
+  eegSource.onChange(render);
+  const showTilt = () => { if (tiltBtn) tiltBtn.hidden = !eegSource.active; };
+  eegSource.onChange(showTilt);
+  const TILT_STEPS = {
+    straight: 'Hold your head straight…',
+    right: 'Now lean your head to your RIGHT shoulder, and hold…',
+    done: 'Tilt calibrated',
+  };
+  tiltBtn?.addEventListener('click', async () => {
+    tiltBtn.disabled = true;
+    try {
+      const deg = await eegSource.calibrateTilt(s => { if (TILT_STEPS[s]) { tiltBtn.textContent = TILT_STEPS[s]; toast(TILT_STEPS[s]); } });
+      toast(`Tilt calibrated — a ${deg}° lean to either shoulder is full scale on Head Roll`);
+    } catch (err) {
+      toast(`Tilt: ${err.message}`);
+    } finally {
+      tiltBtn.disabled = false; tiltBtn.textContent = 'CALIBRATE TILT'; render();
+    }
+  });
+  // Contact and battery arrive on the data stream, not as status changes.
+  setInterval(() => { if (eegSource.active) render(); }, 1000);
+  render();
+
+  btn?.addEventListener('click', async () => {
+    save();
+    try {
+      const on = await eegSource.toggle();
+      buildSigPanel();
+      if (on) {
+        if (creds) creds.open = false;
+        toast('EEG connected — band power, metrics, facial actions and head tilt are on the EEG node');
+      }
+    } catch (err) {
+      if (err?.message && err.message !== 'Cancelled') toast(`EEG: ${err.message}`);
     }
   });
 }

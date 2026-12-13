@@ -1800,6 +1800,16 @@ option { background: var(--panel); }
   background: var(--led-accent);
   transition: width 0.06s linear;
 }
+/* EEG Input's credentials: two plain fields, folded away once filled. */
+.eeg-creds { margin: 4px 0; font-size: 11px; }
+.eeg-creds summary { cursor: pointer; color: var(--dim); }
+.eeg-field { display: flex; flex-direction: column; gap: 2px; margin-top: 5px; letter-spacing: .06em; }
+.eeg-field input {
+  font: inherit; padding: 3px 5px; min-height: 24px;
+  background: var(--faint); color: inherit; border: 1px solid var(--border);
+}
+#eeg-status.err { color: var(--red); }
+#eeg-tilt-btn { margin: 2px 0 4px; padding: 2px 9px; font-size: 11px; }
 .gesture-dot {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--border2); flex-shrink: 0;

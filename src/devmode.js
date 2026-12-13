@@ -1,5 +1,5 @@
 // Developer mode. Off by default; when on, reveals the under-construction
-// features that aren't ready for everyday use: EEG/EMG source tabs, the pose
+// features that aren't ready for everyday use: the EMG source tab, the pose
 // model comparison, the shader, inference timings, LiDAR, the hand cursor and
 // the gesture stage. Toggling flips a `dev` class on <body> — CSS hides
 // `.uc-feature` elements unless that class is present — and notifies

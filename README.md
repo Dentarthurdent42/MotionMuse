@@ -28,7 +28,7 @@ requires **HTTPS** or `localhost`.
 
 ## What you can do
 
-- Map hand, pose, face, gaze, microphone, and metronome signals to sound
+- Map hand, pose, face, gaze, microphone, EEG, and metronome signals to sound
   controls.
 - Build and edit patches by connecting nodes with cables; adjust ranges,
   curves, and quantisation.
@@ -39,6 +39,33 @@ requires **HTTPS** or `localhost`.
 
 Face and gaze tracking are optional. The first use of tracking downloads the
 required vision models, so it may take a little while to start.
+
+## EEG input (Emotiv)
+
+The **EEG Input** node reads an Emotiv headset through **Cortex**, the
+JSON-RPC WebSocket service Emotiv Launcher runs at `wss://localhost:6868`;
+no bridge or native helper is needed.
+
+1. Install **Emotiv Launcher**, sign in, switch the headset on and check it
+   connects there.
+2. Create a Cortex app at emotiv.com → My Account → **Cortex Apps**, and paste
+   its **Client ID** and **Client Secret** into the node. They are kept in
+   this browser's localStorage and sent only to localhost.
+3. Press **OFF → ON**. The first time, Launcher asks you to approve MotionMuse.
+
+The node offers band power, performance metrics, facial expressions, mental
+commands, and head roll and pitch where the headset supplies them. Band power
+is each band's share of the total, averaged over sensors with at least fair
+contact. Raw EEG requires a paid Emotiv license and is not used.
+
+Press **CALIBRATE TILT** once per headset: hold your head straight, then lean
+to your right shoulder. This learns the IMU mounting and sets Head Roll's full
+scale; calibration is saved in this browser. Gravity-based tilt is suitable
+for picking notes. Band power reacts over roughly 1.5–3 seconds, making it
+better for slow changes and switches.
+
+**EPOC Flex:** use its USB receiver; USB-C is for charging only. Metrics,
+facial actions and mental commands require the EPOC X 14-position layout.
 
 ## Requirements
 
