@@ -3,6 +3,8 @@ import { depthSource }                      from './depth.js';
 import { faceSource, rememberFaceIntent,
          savedFaceIntent }                  from './face.js';
 import { micSource }                        from './mic.js';
+import { eegSource }                        from './eeg.js';
+import { initEegUI, updateEegUI }          from './ui/eeg-ui.js';
 import { buildInfo, buildLabel }            from './build.js';
 import { engine }                           from './engine.js';
 import { mapper, trackersFor }              from './mapper.js';
@@ -92,6 +94,7 @@ function loop() {
     // signal already carries.
     graph.tick();
     micSource.tick();      // cheap no-op unless the mic is on
+    eegSource.tick();      // likewise for the EEG headset: hold, decay, eeg_ok
     gesture.tick();        // recognize hand gestures → gesture_<id> bus signals
     // Hand cursor — cheap no-op unless enabled. Sits between gesture and
     // chordmode so a claim made this frame is respected this frame. DEV-gated
@@ -122,6 +125,7 @@ function loop() {
       const f = document.getElementById('mic-meter-fill');
       if (f) f.style.width = `${(micSource.level * 100).toFixed(1)}%`;
     }
+    updateEegUI();         // the headset's contact-quality bar
     updateMapperBars();
     if (engine.started) updateAudioSliders();
     drawViz();
@@ -399,6 +403,9 @@ const faceToggle = (btnId, key, setter, label) => {
     btn.disabled = false;
   });
 };
+// ── EEG (Emotiv via the Launcher's Cortex API) ───────────────────────────
+initEegUI();
+
 // ── Microphone ───────────────────────────────────────────────────────────
 const micBtn = document.getElementById('mic-btn');
 // A cable into the microphone's switch (src/controls.js) reports here once
