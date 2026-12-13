@@ -27,6 +27,8 @@ export function initEegUI() {
   });
   [id, secret, modeSel, mainsSel, cqSel].forEach(el => el.addEventListener('change', save));
 
+  $('eeg-zero-tilt')?.addEventListener('click', () => { eegSource.zeroTilt(); toast('Head tilt zeroed'); });
+
   eegSource.onStatus((s, d) => {
     btn.textContent = LABEL[s] ?? 'OFF';
     btn.classList.toggle('on', s === 'live');

@@ -39,6 +39,10 @@
 
 import { bus } from './bus.js';
 import {
+  FAC_UPPER, FAC_LOWER, FAC_PULSES, LOOK_KEY, readFac, facLevels, makePulse,
+  upVector, tiltBasis, tilt,
+} from './emotivmap.js';
+import {
   BAND_IDS, aggregatePow, relativeBands, meanBands, bandPowers, indices,
   classifyWindow, makeChannelFilter, parseQuality, goodSensors, eegChannelIndex,
   makeGate, DEFAULT_MIN_CQ, DEFAULT_REJECT_UV,
@@ -113,6 +117,16 @@ const STALE_MS = 1500;   // longer than this and the input is considered down
 const RAW_HOP_MS = 125;  // raw mode recomputes band power at 8 Hz, like `pow`
 const MOTION_LIMIT = 0.35;   // eeg_motion above this vetoes band updates
 
+// Face and head tilt (from PR 67). Winks, a clench, brows: muscle and eye
+// events Cortex detects at the electrodes, large and rare by accident.
+const G_FACE = 'eeg face', G_TILT = 'eeg tilt';
+const PULSE_MS = 220;        // a wink stays 1 this long, so every frame sees it
+const FACE_STALE_MS = 1000;  // face or tilt quiet this long fades
+const CONTACT_FLOOR = 0.25;  // below this contact, face detections are guesses
+const FACE_KEYS = [...Object.values(FAC_UPPER), ...Object.values(FAC_LOWER), LOOK_KEY];
+const PULSE_KEYS = Object.values(FAC_PULSES);
+const TILT_KEYS = ['eeg_tilt_a', 'eeg_tilt_b'];
+
 const LS = 'motionmuse-eeg';
 const loadCfg = () => { try { return JSON.parse(localStorage.getItem(LS)) ?? {}; } catch { return {}; } };
 const saveCfg = c => { try { localStorage.setItem(LS, JSON.stringify(c)); } catch { /* private mode */ } };
@@ -138,6 +152,9 @@ export function makeEegSource({ clientFactory = makeCortexClient, now = () => pe
   let lastSample = -Infinity;    // last time any stream delivered anything
   let motion = 0, lastQuat = null, lastMotT = null;
   let rejected = 0, accepted = 0;
+  const pulses = Object.fromEntries(PULSE_KEYS.map(k => [k, makePulse(PULSE_MS)]));
+  let tiltRest = null, lastFac = -Infinity, lastTilt = -Infinity;
+  const contactOk = () => quality.overall === null || quality.overall >= CONTACT_FLOOR;
   let raw = null;                // raw-mode buffers, built on first `eeg` sample
   const metKeys = new Set();
 
@@ -161,7 +178,22 @@ export function makeEegSource({ clientFactory = makeCortexClient, now = () => pe
     // a mute and the instrument goes quiet instead of playing noise.
     bus.register('eeg_ok', { label: 'Signal OK', group: G_STATE, min: 0, max: 1, source: 'eeg' });
     bus.register('eeg_motion', { label: 'Head motion', group: G_STATE, min: 0, max: 1, source: 'eeg', smooth: true });
-    bus.register('eeg_blink', { label: 'Blink', group: G_STATE, min: 0, max: 1, source: 'eeg' });
+    bus.register('eeg_blink', { label: 'Blink', group: G_FACE, min: 0, max: 1, source: 'eeg' });
+    bus.register('eeg_wink_l', { label: 'Wink Left', group: G_FACE, min: 0, max: 1, source: 'eeg' });
+    bus.register('eeg_wink_r', { label: 'Wink Right', group: G_FACE, min: 0, max: 1, source: 'eeg' });
+    bus.register(LOOK_KEY, { label: 'Look L/R', group: G_FACE, min: -1, max: 1, source: 'eeg', smooth: true });
+    const lvl = { group: G_FACE, min: 0, max: 1, source: 'eeg', smooth: true };
+    bus.register('eeg_brow_raise', { ...lvl, label: 'Brow Raise' });
+    bus.register('eeg_brow_furrow', { ...lvl, label: 'Brow Furrow' });
+    bus.register('eeg_clench', { ...lvl, label: 'Jaw Clench' });
+    bus.register('eeg_smile', { ...lvl, label: 'Smile' });
+    bus.register('eeg_laugh', { ...lvl, label: 'Laugh' });
+    bus.register('eeg_smirk_l', { ...lvl, label: 'Smirk Left' });
+    bus.register('eeg_smirk_r', { ...lvl, label: 'Smirk Right' });
+    // Tilt is a position you hold; adaptive because comfortable range differs.
+    const tiltMeta = { group: G_TILT, min: -0.6, max: 0.6, source: 'eeg', velocity: true, adapt: true, smooth: true };
+    bus.register('eeg_tilt_a', { ...tiltMeta, label: 'Head Tilt A' });
+    bus.register('eeg_tilt_b', { ...tiltMeta, label: 'Head Tilt B' });
   }
 
   function registerMet(names) {
@@ -258,6 +290,15 @@ export function makeEegSource({ clientFactory = makeCortexClient, now = () => pe
     lastMotT = t;
     motion = Math.max(0, Math.min(1, m));
     bus.update('eeg_motion', motion, t);
+    // Tilt from rest; the first sample after connecting (or ZERO) is level.
+    const up = upVector(c, row);
+    if (up) {
+      if (!tiltRest) tiltRest = tiltBasis(up);
+      const [a, b] = tilt(up, tiltRest);
+      bus.update('eeg_tilt_a', a, t);
+      bus.update('eeg_tilt_b', b, t);
+      lastTilt = t;
+    }
   }
 
   function onMet(row, t) {
@@ -268,9 +309,13 @@ export function makeEegSource({ clientFactory = makeCortexClient, now = () => pe
     });
   }
 
-  function onFac(row) {
-    const eye = row[cols.fac.indexOf('eyeAct')];
-    if (eye === 'blink' || eye === 'winkL' || eye === 'winkR') bus.update('eeg_blink', 1);
+  function onFac(row, t) {
+    const fac = readFac(cols.fac, row);
+    lastFac = t;
+    if (!contactOk()) return;
+    const p = FAC_PULSES[fac.eye];
+    if (p) pulses[p].fire(t);
+    for (const [k, v] of Object.entries(facLevels(fac))) bus.update(k, v, t);
   }
 
   function onData(msg) {
@@ -282,7 +327,7 @@ export function makeEegSource({ clientFactory = makeCortexClient, now = () => pe
     if (msg.pow && cols.pow && mode === 'pow') onPow(msg.pow, t);
     if (msg.eeg && cols.eeg && mode === 'raw') onRaw(msg.eeg, t);
     if (msg.met && cols.met) onMet(msg.met, t);
-    if (msg.fac && cols.fac) onFac(msg.fac);
+    if (msg.fac && cols.fac) onFac(msg.fac, t);
   }
 
   // ── Connection ──────────────────────────────────────────────────────────
@@ -408,6 +453,7 @@ export function makeEegSource({ clientFactory = makeCortexClient, now = () => pe
         throw new Error('Missing Cortex client id / secret');
       }
       wantOn = true;
+      tiltRest = null;
       try { await connect(); }
       catch (err) {
         // A refused approval or a missing headset is worth retrying; a bad
@@ -429,20 +475,26 @@ export function makeEegSource({ clientFactory = makeCortexClient, now = () => pe
       // stop), resting at zero.
       if (registered) {
         for (const id of BAND_IDS) bus.update(bandKey(id), 0);
-        ['eeg_engagement', 'eeg_relaxation', 'eeg_ok', 'eeg_blink', 'eeg_motion', 'eeg_quality'].forEach(k => bus.update(k, 0));
+        ['eeg_engagement', 'eeg_relaxation', 'eeg_ok', 'eeg_motion', 'eeg_quality',
+          ...PULSE_KEYS, ...FACE_KEYS, ...TILT_KEYS].forEach(k => bus.update(k, 0));
+        Object.values(pulses).forEach(p => p.reset());
       }
     },
+
+    // Make the head's current position level for both tilts.
+    zeroTilt() { tiltRest = null; },
 
     async toggle() { return wantOn ? (this.stop(), false) : this.start(); },
 
     // Every frame from main.js. Holds, then decays, when the input goes quiet.
     tick() {
       if (!registered) return;
-      // The blink is a pulse: decays over ~150 ms whether or not we are live.
-      const b = bus.signals.get('eeg_blink');
-      if (b && b.value > 0) b.value = b.value < 0.02 ? 0 : b.value * 0.75;
       if (!wantOn) return;
       const t = now();
+      // Blink and winks are timed pulses; face and tilt fade when they go quiet.
+      for (const k of PULSE_KEYS) bus.update(k, contactOk() ? pulses[k].value(t) : 0, t);
+      if (t - lastFac > FACE_STALE_MS || !contactOk()) FACE_KEYS.forEach(k => bus.decay(k));
+      if (t - lastTilt > FACE_STALE_MS) TILT_KEYS.forEach(k => bus.decay(k));
       const sinceGood = t - lastGood;
       const ok = active && gate.open && sinceGood < STALE_MS;
       bus.update('eeg_ok', ok ? 1 : 0);

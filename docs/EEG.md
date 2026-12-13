@@ -10,8 +10,8 @@ it directly; nothing leaves the machine.
 | --- | --- | --- |
 | `pow` band power, 8 Hz | `eeg_theta` … `eeg_gamma`, `eeg_engagement`, `eeg_relaxation` | none |
 | `eq` / `dev` contact quality, 2 Hz | `eeg_quality`, sensor gating, `eeg_ok` | none |
-| `mot` motion | `eeg_motion`, vetoes band updates while you move | none |
-| `fac` facial expressions | `eeg_blink` pulse | none |
+| `mot` motion | `eeg_motion` (vetoes band updates while you move), `eeg_tilt_a`, `eeg_tilt_b` | none |
+| `fac` facial expressions | `eeg_blink`, `eeg_wink_l`, `eeg_wink_r` pulses; `eeg_clench`, `eeg_smile`, `eeg_laugh`, `eeg_brow_raise`, `eeg_brow_furrow`, `eeg_smirk_l`, `eeg_smirk_r`, `eeg_look_x` | none |
 | `met` performance metrics | `eeg_met_*` | 0.1 Hz without the `pm` scope, 2 Hz with it |
 | `eeg` raw µV | filtered here (1–45 Hz, 60 Hz notch), own band power | needs a license with the `eeg` scope |
 
@@ -48,6 +48,10 @@ refuses the raw stream, and says so in the node.
    `eeg_relaxation` should climb, then fall when you open them.
 6. Wire `eeg_ok` into a volume or mute so the instrument goes quiet when the
    signal is not trustworthy.
+7. Face and tilt: wink, clench and raise your brows and watch those bars.
+   Sit level and press **ZERO TILT**, then nod and tilt. Which of Tilt A and B
+   is the nod depends on how the headset sits. Face signals fade while contact
+   is under 25%.
 
 ## How the signal is kept clean
 

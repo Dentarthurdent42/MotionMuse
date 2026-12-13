@@ -138,11 +138,14 @@ test('head motion vetoes band updates', async () => {
   src.stop();
 });
 
-test('a blink from the facial-expression stream pulses eeg_blink, then it fades', async () => {
-  const { cx, src } = await started();
+test('a blink from the facial-expression stream pulses eeg_blink, then it ends', async () => {
+  const { cx, src, clock } = await started();
+  clock.set(100);
   cx.push({ fac: ['blink', 'neutral', 0, 'neutral', 0] });
+  src.tick();
   assert.equal(bus.signals.get('eeg_blink').value, 1);
-  for (let i = 0; i < 30; i++) src.tick();
+  clock.set(400);
+  src.tick();
   assert.equal(bus.signals.get('eeg_blink').value, 0);
   src.stop();
 });
@@ -170,5 +173,46 @@ test('raw EEG with a license: filtered here, alpha found, a blink window rejecte
     cx.push({ eeg: row(i, k < 25 ? 300 : 0) });
   }
   assert.equal(src.stats.accepted, acceptedBefore, 'no window with the blink in it should be accepted');
+  src.stop();
+});
+
+test('face: a right wink is a timed pulse and a clench a level, both gated by contact', async () => {
+  const { cx, src, clock } = await started();
+  clock.set(100);
+  cx.push({ eq: [90, 95, 1, 4, 4, 4, 4, 4] });
+  cx.push({ fac: ['winkR', 'neutral', 0, 'clench', 0.8] });
+  src.tick();
+  assert.equal(bus.signals.get('eeg_wink_r').value, 1);
+  assert.equal(bus.signals.get('eeg_wink_l').value, 0);
+  assert.ok(bus.signals.get('eeg_clench').value > 0);
+  clock.set(100 + 300);                        // past the 220 ms pulse
+  src.tick();
+  assert.equal(bus.signals.get('eeg_wink_r').value, 0);
+  // Electrodes off the skin: a reported wink is a guess and is dropped.
+  clock.set(1000);
+  cx.push({ eq: [90, 10, 1, 0, 0, 0, 0, 0] });
+  cx.push({ fac: ['winkL', 'neutral', 0, 'neutral', 0] });
+  src.tick();
+  assert.equal(bus.signals.get('eeg_wink_l').value, 0);
+  src.stop();
+});
+
+test('tilt: the first orientation is level, a turn away from it reads as tilt, ZERO resets', async () => {
+  const { cx, src, clock } = await started();
+  clock.set(100);
+  cx.push({ mot: [0, 0, 1, 0, 0, 0, 0, 0, 0] });
+  assert.ok(Math.abs(bus.signals.get('eeg_tilt_a').raw ?? bus.signals.get('eeg_tilt_a').value) < 1e-6);
+  clock.set(1100);
+  // 30° about x.
+  const h = Math.PI / 12;
+  cx.push({ mot: [0, 0, Math.cos(h), Math.sin(h), 0, 0, 0, 0, 0] });
+  const a = bus.signals.get('eeg_tilt_a'), b = bus.signals.get('eeg_tilt_b');
+  const mag = Math.hypot(a.raw ?? a.value, b.raw ?? b.value);
+  assert.ok(mag > 0.1, `expected a tilt, got ${mag}`);
+  src.zeroTilt();
+  clock.set(2100);
+  cx.push({ mot: [0, 0, Math.cos(h), Math.sin(h), 0, 0, 0, 0, 0] });
+  const a2 = bus.signals.get('eeg_tilt_a');
+  assert.ok(Math.abs(a2.raw ?? a2.value) < 0.05);
   src.stop();
 });
