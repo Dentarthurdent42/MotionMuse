@@ -11,7 +11,7 @@ const POW_COLS = SENSORS.flatMap(s => ['theta', 'alpha', 'betaL', 'betaH', 'gamm
 const EQ_COLS = ['batteryPercent', 'overall', 'sampleRateQuality', ...SENSORS];
 
 // A Cortex that grants everything except, optionally, the raw `eeg` stream.
-function fakeCortex({ rawLicensed = false, headsetStatus = 'connected' } = {}) {
+function fakeCortex({ rawLicensed = false, headsetStatus = 'connected', headsetId = 'INSIGHT-TEST' } = {}) {
   const calls = [];
   let sock = null;
   class WS {
@@ -23,7 +23,7 @@ function fakeCortex({ rawLicensed = false, headsetStatus = 'connected' } = {}) {
       switch (method) {
         case 'requestAccess': return ok({ accessGranted: true });
         case 'authorize': return ok({ cortexToken: 'tok' });
-        case 'queryHeadsets': return ok([{ id: 'INSIGHT-TEST', status: headsetStatus, settings: { eegRate: 128 } }]);
+        case 'queryHeadsets': return ok([{ id: headsetId, status: headsetStatus, settings: { eegRate: 128 } }]);
         case 'controlDevice': headsetStatus = 'connected'; return ok({});
         case 'createSession': return ok({ id: 'sess' });
         case 'subscribe': {
@@ -69,6 +69,14 @@ test('handshake runs in Cortex order and goes live on band power', async () => {
   assert.equal(src.status, 'live');
   assert.equal(src.mode, 'pow');
   assert.ok(cx.calls.at(-1).params.streams.includes('pow'));
+  src.stop();
+});
+
+test('an EPOC Flex cap is left to the Launcher, with a clear instruction', async () => {
+  const { cx, src } = await started({ headsetStatus: 'discovered', headsetId: 'EPOCFLEX-TEST' });
+  assert.ok(!cx.calls.some(c => c.method === 'controlDevice' && c.params.command === 'connect'));
+  assert.notEqual(src.status, 'live');
+  assert.match(src.detail, /EPOC Flex.*Launcher/);
   src.stop();
 });
 

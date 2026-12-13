@@ -316,6 +316,10 @@ export function makeEegSource({ clientFactory = makeCortexClient, now = () => pe
       await client.call('controlDevice', { command: 'refresh' }).catch(() => {});
       throw new Error('No headset found — turn it on and pair it in the EMOTIV Launcher');
     }
+    if (h.status !== 'connected' && /^EPOCFLEX/i.test(h.id)) {
+      // Cortex needs the cap's sensor map to connect a Flex; the Launcher has it.
+      throw new Error('Connect the EPOC Flex cap in the EMOTIV Launcher first (with its sensor map), then press CONNECT again');
+    }
     if (h.status !== 'connected') {
       await client.call('controlDevice', { command: 'connect', headset: h.id });
       for (let i = 0; i < 20 && h.status !== 'connected'; i++) {

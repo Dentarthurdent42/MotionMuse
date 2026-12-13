@@ -37,6 +37,8 @@ refuses the raw stream, and says so in the node.
    Launcher; a public HTTPS page may make Chrome ask for local-network access.
 2. Wet the saline sensors (or seat the semi-dry ones), put the headset on and
    pair it in the Launcher.
+   An **EPOC Flex** cap must be connected in the Launcher itself, with its
+   sensor map; the node waits for that and then picks it up.
 3. Press **OFF** on the EEG node. The first time, the Launcher shows an access
    request for your app: approve it. The node retries on its own until you do.
 4. Watch the quality bar. In the Launcher, get every sensor green and the
