@@ -1676,6 +1676,7 @@ option { background: var(--panel); }
   background: var(--faint); color: inherit; border: 1px solid var(--border);
 }
 #eeg-status.err { color: var(--red); }
+#eeg-tilt-btn { margin: 2px 0 4px; padding: 2px 9px; font-size: 11px; }
 .gesture-dot {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--border2); flex-shrink: 0;

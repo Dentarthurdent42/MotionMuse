@@ -24,8 +24,9 @@
 //        frown, smile, clench. The fastest, most playable thing a cap gives —
 //        a clench is a trigger you can fire without moving your hands.
 //   com  mental commands, once a profile has been trained in EmotivBCI.
-//   mot  the headset's IMU: head pitch and roll, relative to the pose the
-//        headset was in when the stream started.
+//   mot  the headset's IMU: head roll and pitch from its accelerometer,
+//        measured from the rest pose at connect, along axes learned once by
+//        CALIBRATE TILT (see tiltAxes below).
 //   dev  contact quality and battery — status only, not signals.
 //
 // Raw EEG ('eeg') needs a paid Emotiv license and is not subscribed; none of
@@ -36,6 +37,8 @@ import { lsGet, lsSet } from './storage.js';
 
 export const CORTEX_URL = 'wss://localhost:6868';
 const CRED_KEY = 'motionmuse-eeg-cortex';
+const TILT_KEY = 'motionmuse-eeg-tilt';   // { [headsetId]: { side, back, angle } }
+const REST_MS = 1000, SETTLE_MS = 600;     // rest pose: 1 s, after the IMU settles
 const STREAMS = ['pow', 'met', 'fac', 'com', 'mot', 'dev'];
 
 const G = 'EEG';
@@ -142,29 +145,49 @@ export function decodeCom(cols, row) {
   return { action: act, values: { eeg_command: pow } };
 }
 
-// Quaternion helpers for the IMU. Cortex columns are Q0..Q3 = w, x, y, z.
-const qmul = (a, b) => [
-  a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-  a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-  a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-  a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
-];
-const qconj = q => [q[0], -q[1], -q[2], -q[3]];
-export function readQuat(cols, row) {
-  const idx = ['Q0', 'Q1', 'Q2', 'Q3'].map(c => cols.indexOf(c));
+// Head tilt from the IMU's accelerometer. At rest it reads gravity, ~1 g, so
+// the direction it points is "up" in the sensor's own frame; tilting the
+// head swings it. That is drift-free and needs no fused orientation, which
+// matters on an EPOC Flex: its quaternion's axes are not the head's, and the
+// IMU sits on its side in the cap (gravity lands on the sensor's X axis).
+//
+// Which way is "right" and "forward" in the sensor's frame depends on how
+// the IMU is mounted, so it is learned once: head straight, then tilted to
+// the right shoulder. `side` is where gravity moved, `back` is the axis the
+// head turned about. Both are stored per headset and reused.
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = a => { const n = Math.hypot(...a); return n > 0 ? a.map(v => v / n) : null; };
+const minus = (a, b, k = 1) => a.map((v, i) => v - k * b[i]);
+
+export function readAcc(cols, row) {
+  const idx = ['ACCX', 'ACCY', 'ACCZ'].map(c => cols.indexOf(c));
   if (idx.some(i => i < 0)) return null;
-  const q = idx.map(i => row[i]);
-  if (!q.every(Number.isFinite)) return null;
-  const len = Math.hypot(...q);
-  return len > 0 ? q.map(v => v / len) : null;
+  const g = idx.map(i => row[i]);
+  return g.every(Number.isFinite) && Math.hypot(...g) > 0.2 ? g : null;
 }
-// Pitch and roll in degrees of `q` relative to the reference pose `ref`.
-export function headAngles(ref, q) {
-  const [w, x, y, z] = qmul(qconj(ref), q);
-  const deg = 180 / Math.PI;
-  const roll = Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)) * deg;
-  const pitch = Math.asin(Math.max(-1, Math.min(1, 2 * (w * y - z * x)))) * deg;
-  return { eeg_head_pitch: pitch, eeg_head_roll: roll };
+export function meanVec(vs) {
+  if (!vs.length) return null;
+  return [0, 1, 2].map(i => vs.reduce((a, v) => a + v[i], 0) / vs.length);
+}
+// Axes from a straight pose and a right-tilt pose; null if they barely differ.
+export function tiltAxes(gStraight, gRight) {
+  const up = unit(gStraight);
+  const off = up && minus(gRight, up, dot(gRight, up));
+  if (!up || !off || Math.hypot(...off) / Math.hypot(...gRight) < Math.sin(8 * Math.PI / 180)) return null;
+  const side = unit(off);
+  return { side, back: unit(cross(up, side)), angle: Math.atan2(dot(gRight, side), dot(gRight, up)) * 180 / Math.PI };
+}
+// Roll (right shoulder positive) and pitch, in degrees, from the rest pose.
+// `side` is re-squared against today's `up`, as the cap never sits quite
+// the same way twice.
+export function tiltAngles(up, axes, g) {
+  const u = unit(up);
+  const side = unit(minus(axes.side, u, dot(axes.side, u)));
+  if (!u || !side) return null;
+  const back = cross(u, side);
+  const deg = 180 / Math.PI, gu = dot(g, u);
+  return { eeg_head_roll: Math.atan2(dot(g, side), gu) * deg, eeg_head_pitch: Math.atan2(dot(g, back), gu) * deg };
 }
 
 // Device: contact quality per channel, how many channels have usable contact,
@@ -200,12 +223,29 @@ export const eegSource = (() => {
   let cols = {};
   let active = false, connecting = false;
   const registered = new Set();   // signal keys on the bus
-  let quatRef = null;
+  // Tilt: `up` is gravity at rest this session; `axes` the stored calibration.
+  let up = null, restBuf = [], motSince = 0, gNow = null, axes = null, accHist = [];
   let status = 'off', detail = '';
   let contact = null, battery = null, command = null, quality = null, good = null, total = null;
   const pulse = Object.fromEntries(PULSE_KEYS.map(k => [k, 0]));
   let lastTick = 0;
   const listeners = new Set();
+
+  const loadTilt = () => { try { return JSON.parse(lsGet(TILT_KEY) || '{}') || {}; } catch { return {}; } };
+  // Before calibration: any two axes square to `up`. Tilt is measured, but
+  // which output is roll and which is pitch, and their signs, are a guess.
+  const defaultAxes = u => {
+    const n = unit(u), pick = [[0, 1, 0], [0, 0, 1], [1, 0, 0]].sort((a, b) => Math.abs(dot(a, n)) - Math.abs(dot(b, n)))[0];
+    return { side: unit(minus(pick, n, dot(pick, n))) };
+  };
+  // Full scale for roll is the calibrated tilt, so a comfortable lean to
+  // either shoulder spans the whole range.
+  const applyTiltRange = () => {
+    const r = bus.signals.get('eeg_head_roll');
+    if (!r) return;
+    const span = axes ? Math.max(10, Math.round(axes.angle)) : 40;
+    r.min = -span; r.max = span; r._filt?.reset();
+  };
 
   const setStatus = (s, d = '') => { status = s; detail = d; listeners.forEach(f => f()); };
 
@@ -282,10 +322,21 @@ export const eegSource = (() => {
       if (values.eeg_command != null) pulse.eeg_command = Math.max(pulse.eeg_command, values.eeg_command);
     }
     if (msg.mot && cols.mot) {
-      const q = readQuat(cols.mot, msg.mot);
-      if (q) {
-        if (!quatRef) quatRef = q;
-        put(headAngles(quatRef, q));
+      const g = readAcc(cols.mot, msg.mot);
+      if (g) {
+        const now = performance.now();
+        gNow = g;
+        accHist.push([now, g]);
+        while (accHist.length && now - accHist[0][0] > 4000) accHist.shift();
+        if (!motSince) motSince = now;
+        if (!up && now - motSince > SETTLE_MS) {
+          restBuf.push(g);
+          if (now - motSince > SETTLE_MS + REST_MS) { up = meanVec(restBuf); restBuf = []; }
+        }
+        if (up) {
+          const a = tiltAngles(up, axes ?? defaultAxes(up), g);
+          if (a) put(a);
+        }
       }
     }
     if (msg.dev && cols.dev) {
@@ -392,7 +443,9 @@ export const eegSource = (() => {
       cols = {};
       for (const s of sub?.success ?? []) cols[s.streamName] = s.cols;
       registerSignals(Object.keys(cols));
-      quatRef = null;
+      up = null; restBuf = []; motSince = 0; accHist = [];
+      axes = loadTilt()[headset.id] ?? null;
+      applyTiltRange();
       active = true;
       connecting = false;
       // -32016 on a Flex: Emotiv's detections (metrics, facial, commands) only
@@ -468,7 +521,27 @@ export const eegSource = (() => {
     stop,
     async toggle() { if (active || connecting) { stop(); return false; } return start(); },
     // Re-zero head pitch and roll on the current pose.
-    recenter() { quatRef = null; },
+    recenter() { up = null; restBuf = []; motSince = 0; },
+    get tiltCalibrated() { return !!axes; },
+    // Learn which way is right: head straight, then tilted to the right
+    // shoulder. `step(name)` is told 'straight', 'right' and 'done' so the UI
+    // can prompt. Stored per headset.
+    async calibrateTilt(step = () => {}) {
+      if (!active || !cols.mot) throw new Error('Connect the headset first');
+      const hold = async ms => { await sleep(ms); return meanVec(accHist.filter(([t]) => t > performance.now() - 800).map(([, g]) => g)); };
+      step('straight'); await sleep(1200);
+      const straight = await hold(1000);
+      step('right'); await sleep(1800);
+      const right = await hold(1200);
+      const found = straight && right && tiltAxes(straight, right);
+      if (!found) { step('failed'); throw new Error('Not enough tilt — lean your head further towards your right shoulder'); }
+      axes = found;
+      const all = loadTilt(); all[headset.id] = found; lsSet(TILT_KEY, JSON.stringify(all));
+      up = straight;
+      applyTiltRange();
+      step('done');
+      return Math.round(found.angle);
+    },
 
     // Called every frame from main.js: decays the facial/command pulses so an
     // event reads as a short envelope. Cheap no-op while disconnected.

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
-const { decodePow, decodeMet, decodeFac, decodeCom, decodeDev, readQuat, headAngles } =
+const { decodePow, decodeMet, decodeFac, decodeCom, decodeDev, readAcc, tiltAxes, tiltAngles } =
   await import('../../src/eeg.js');
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`);
@@ -74,26 +74,27 @@ test('battery percent is read whichever way Cortex capitalises it', () => {
   assert.equal(out.battery, 92); assert.equal(out.good, 0); assert.equal(out.total, 1);
 });
 
-test('head angles are measured from the reference pose', () => {
-  const cols = ['COUNTER_MEMS', 'INTERPOLATED_MEMS', 'Q0', 'Q1', 'Q2', 'Q3'];
-  const ref = readQuat(cols, [0, 0, 1, 0, 0, 0]);
-  assert.deepEqual(ref, [1, 0, 0, 0]);
-  const zero = headAngles(ref, ref);
-  near(zero.eeg_head_pitch, 0); near(zero.eeg_head_roll, 0);
-  // 20° about x (roll) and, separately, 20° about y (pitch).
-  const h = 20 * Math.PI / 360;
-  const rx = headAngles(ref, [Math.cos(h), Math.sin(h), 0, 0]);
-  near(rx.eeg_head_roll, 20, 1e-6); near(rx.eeg_head_pitch, 0, 1e-6);
-  const ry = headAngles(ref, [Math.cos(h), 0, Math.sin(h), 0]);
-  near(ry.eeg_head_pitch, 20, 1e-6); near(ry.eeg_head_roll, 0, 1e-6);
-  // Relative: the same rotation from a turned starting pose still reads 20°.
-  const start = [Math.cos(0.3), 0, 0, Math.sin(0.3)];
-  const qm = (a, b) => [
-    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
-  ];
-  near(headAngles(start, qm(start, [Math.cos(h), Math.sin(h), 0, 0])).eeg_head_roll, 20, 1e-6);
-  assert.equal(readQuat(['Q0'], [1]), null);
+test('head tilt is read from gravity, along axes learned from a right tilt', () => {
+  // The Flex's IMU lies on its side: gravity on the sensor's X axis.
+  const cols = ['COUNTER_MEMS', 'INTERPOLATED_MEMS', 'Q0', 'Q1', 'Q2', 'Q3', 'ACCX', 'ACCY', 'ACCZ'];
+  const up = readAcc(cols, [0, 0, 1, 0, 0, 0, 1, 0, 0]);
+  assert.deepEqual(up, [1, 0, 0]);
+  assert.equal(readAcc(cols, [0, 0, 1, 0, 0, 0, 0, 0, 0]), null);   // no reading yet
+  assert.equal(readAcc(['ACCX'], [1]), null);
+  const r = d => d * Math.PI / 180;
+  // Calibration: tilting right swings gravity 25° towards sensor −Y.
+  const axes = tiltAxes(up, [Math.cos(r(25)), -Math.sin(r(25)), 0]);
+  near(axes.angle, 25, 1e-9);
+  assert.equal(tiltAxes(up, [1, 0.01, 0]), null);   // too little tilt to learn from
+  const at = g => tiltAngles(up, axes, g);
+  near(at(up).eeg_head_roll, 0); near(at(up).eeg_head_pitch, 0);
+  near(at([Math.cos(r(15)), -Math.sin(r(15)), 0]).eeg_head_roll, 15, 1e-9);   // right
+  near(at([Math.cos(r(15)), Math.sin(r(15)), 0]).eeg_head_roll, -15, 1e-9);   // left
+  const nod = at([Math.cos(r(10)), 0, Math.sin(r(10))]);
+  near(nod.eeg_head_roll, 0, 1e-9); near(Math.abs(nod.eeg_head_pitch), 10, 1e-9);
+  // Magnitude does not matter, only direction (an accelerometer is not exactly 1 g).
+  near(at([2 * Math.cos(r(15)), -2 * Math.sin(r(15)), 0]).eeg_head_roll, 15, 1e-9);
+  // A cap that sits a little differently today still reads its own rest as 0.
+  const up2 = [Math.cos(r(5)), 0, Math.sin(r(5))];
+  near(tiltAngles(up2, axes, up2).eeg_head_roll, 0, 1e-9);
 });

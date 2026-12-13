@@ -243,6 +243,7 @@ if (micBtn) {
   const idIn = document.getElementById('eeg-client-id');
   const secretIn = document.getElementById('eeg-client-secret');
   const creds = document.getElementById('eeg-creds');
+  const tiltBtn = document.getElementById('eeg-tilt-btn');
   const saved = eegSource.credentials();
   if (idIn) idIn.value = saved.clientId ?? '';
   if (secretIn) secretIn.value = saved.clientSecret ?? '';
@@ -265,6 +266,7 @@ if (micBtn) {
       if (eegSource.totalChannels) bits.push(`${eegSource.goodChannels}/${eegSource.totalChannels} sensors in contact`);
       if (eegSource.battery != null) bits.push(`battery ${Math.round(eegSource.battery)}%`);
       if (eegSource.command) bits.push(`command: ${eegSource.command}`);
+      if (!eegSource.tiltCalibrated) bits.push('tilt not calibrated');
       text = bits.filter(Boolean).join(' · ');
     } else if (s === 'off') {
       text = 'Emotiv EPOC / Insight via Emotiv Launcher. Needs a Cortex app\u2019s Client ID and Secret.';
@@ -273,6 +275,24 @@ if (micBtn) {
     if (text !== lastText) { line.textContent = text; lastText = text; }
   };
   eegSource.onChange(render);
+  const showTilt = () => { if (tiltBtn) tiltBtn.hidden = !eegSource.active; };
+  eegSource.onChange(showTilt);
+  const TILT_STEPS = {
+    straight: 'Hold your head straight…',
+    right: 'Now lean your head to your RIGHT shoulder, and hold…',
+    done: 'Tilt calibrated',
+  };
+  tiltBtn?.addEventListener('click', async () => {
+    tiltBtn.disabled = true;
+    try {
+      const deg = await eegSource.calibrateTilt(s => { if (TILT_STEPS[s]) { tiltBtn.textContent = TILT_STEPS[s]; toast(TILT_STEPS[s]); } });
+      toast(`Tilt calibrated — a ${deg}° lean to either shoulder is full scale on Head Roll`);
+    } catch (err) {
+      toast(`Tilt: ${err.message}`);
+    } finally {
+      tiltBtn.disabled = false; tiltBtn.textContent = 'CALIBRATE TILT'; render();
+    }
+  });
   // Contact and battery arrive on the data stream, not as status changes.
   setInterval(() => { if (eegSource.active) render(); }, 1000);
   render();
